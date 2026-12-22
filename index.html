@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Le grand vote</title>
+<style>
+*{box-sizing:border-box;margin:0;font-family:-apple-system,system-ui,sans-serif;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+body{background:#131a3a;color:#fff;overflow:hidden;position:fixed;inset:0}
+#s{position:absolute;width:1080px;height:1920px;transform-origin:0 0;background:linear-gradient(#141b3d,#1b2550)}
+#s>*{position:absolute}
+#title{top:170px;width:100%;text-align:center;font-size:74px;font-weight:900;color:#ffd666;line-height:1.1}
+#time{top:350px;left:190px;width:700px;text-align:center;font-size:44px;font-weight:800;background:#2d3764;border-radius:50px;padding:12px}
+#note{top:440px;width:100%;text-align:center;font-size:30px;color:#b9bfd8}
+.bar{left:30px;width:1020px;height:130px;background:#283158;border-radius:30px;overflow:hidden}
+.bar i{position:absolute;inset:0;width:0;transition:width .4s}
+.bar b{position:absolute;left:36px;top:16px;font-size:56px}
+.bar small{position:absolute;left:36px;top:84px;font-size:32px}
+.bar em{position:absolute;right:36px;top:28px;font:900 64px system-ui}
+#total{top:945px;width:100%;text-align:center;font-size:36px}
+.urn{top:1110px;width:290px;height:310px;border:8px solid #eef;border-top-width:38px;border-radius:24px;overflow:hidden}
+.urn i{position:absolute;bottom:0;left:0;right:0;height:0;opacity:.75;transition:height .4s}
+.urn b{position:absolute;top:80px;left:15px;right:15px;text-align:center;font-size:38px;padding:14px 0;border-radius:14px}
+.man{width:110px;text-align:center;transition:left 1.6s linear,top 1.6s linear;z-index:2}
+.man span{display:block;font-size:26px;font-weight:700;white-space:nowrap;text-shadow:0 2px 4px #000}
+.man u{display:block;width:54px;height:54px;background:#e5b287;margin:auto;border-radius:12px}
+.man s{display:block;width:70px;height:90px;margin:4px auto;border-radius:16px}
+#host{left:20px;top:975px;font-size:130px}
+#banner{left:40px;top:1640px;width:1000px;text-align:center;font-size:46px;font-weight:800;background:#000a;border-radius:40px;padding:24px;z-index:3;display:none}
+#banner.big{top:760px;font-size:76px;background:#d6246e}
+#panel{position:fixed;inset:0;background:#0d1230f5;z-index:9;overflow:auto;padding:calc(env(safe-area-inset-top) + 16px) 16px 40px}
+#panel input,#panel button{width:100%;font-size:17px;padding:14px;margin:5px 0;border-radius:12px;border:0;user-select:text;-webkit-user-select:text}
+#panel button{background:#3a5fd0;color:#fff;font-weight:700}
+#panel p{font-size:14px;line-height:1.4;margin:6px 0}
+</style></head><body>
+<div id="s">
+<div id="title">Écris le nom en<br>commentaire pour voter</div>
+<div id="time"></div>
+<div id="note">Jeu interactif, non représentatif : ce n’est pas un sondage<br>🌹 ×2 · 2+ pièces ×10 · 10+ ×100 · 100+ ×1000</div>
+<div id="total"></div><div id="host">🧑‍💼🎤</div><div id="banner"></div>
+</div>
+<div id="panel">
+<h2>Panneau de contrôle</h2>
+<p id="status">Non connecté</p>
+<input id="url" placeholder="Adresse du relais (https://….workers.dev)" autocapitalize="off">
+<input id="code" type="password" placeholder="Code de jeu (pas la clé API)">
+<button id="connect">Connecter le live</button>
+<button data-t="vote">Test : un commentaire</button>
+<button data-t="rose">Test : une rose</button>
+<button data-t="gift">Test : gros cadeau</button>
+<button data-t="social">Test : like et abonnement</button>
+<button id="auto">Test automatique : marche / arrêt</button>
+<button id="go">▶ Mode diffusion (avec le son)</button>
+<p>Pour rouvrir ce panneau pendant la diffusion, touche 3 fois le titre.</p>
+</div>
+<script>
+const $=id=>document.getElementById(id),S=$('s');
+const C=[{n:'LE PEN',k:/le ?pen|marine/,c:'#3a5fd0'},{n:'MÉLENCHON',k:/melenchon|jlm/,c:'#d6503a'},{n:'LISNARD',k:/lisnard/,c:'#4f9a5a'}];
+C.forEach((c,i)=>{
+ c.v=0;
+ S.insertAdjacentHTML('beforeend',`<div class="bar" style="top:${520+i*140}px"><i style="background:${c.c}"></i><b>${c.n}</b><small></small><em></em></div><div class="urn" style="left:${75+i*320}px"><i style="background:${c.c}"></i><b style="background:${c.c}">${c.n}</b></div>`);
+ const u=S.lastElementChild;c.bar=u.previousElementSibling;c.urn=u;
+});
+let voters=new Set(),choice={},bonus={},end=Date.now()+60000,auto,tick=0,banT,ws,retry,want=false,voice,lastMile=0;
+
+function render(){
+ const t=C.reduce((a,c)=>a+c.v,0);
+ C.forEach(c=>{const p=t?c.v/t*100:0;
+  c.bar.children[0].style.width=p+'%';c.bar.children[2].textContent=c.v+' votes';
+  c.bar.children[3].textContent=p.toFixed(1)+' %';c.urn.children[0].style.height=p+'%'});
+ $('total').textContent=`${t} votes · ${voters.size} votants`;
+}
+function say(txt,urgent){
+ if(!window.speechSynthesis)return;
+ if(urgent)speechSynthesis.cancel();else if(speechSynthesis.speaking)return;
+ const u=new SpeechSynthesisUtterance(txt);u.lang='fr-FR';u.rate=1.1;if(voice)u.voice=voice;
+ speechSynthesis.speak(u);
+}
+function banner(txt,big){
+ const b=$('banner');if(!big&&b.className==='big'&&b.style.display==='block')return;
+ b.textContent=txt;b.className=big?'big':'';b.style.display='block';
+ clearTimeout(banT);banT=setTimeout(()=>b.style.display='none',big?4000:2500);
+}
+function walk(name,i){
+ if(document.querySelectorAll('.man').length>14)return;
+ const m=document.createElement('div');m.className='man';
+ m.innerHTML=`<span></span><u></u><s style="background:${C[i].c}"></s>`;
+ m.firstChild.textContent=name.slice(0,14);
+ m.style.left=Math.random()*950+'px';m.style.top='1700px';S.append(m);
+ setTimeout(()=>{m.style.left=165+i*320+'px';m.style.top='1420px'},50);
+ setTimeout(()=>m.remove(),2300);
+}
+function add(i,n){C[i].v+=n;render()}
+function comment(id,name,text){
+ const t=String(text).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+ const hit=C.map((c,i)=>c.k.test(t)?i:-1).filter(i=>i>=0);
+ if(hit.length!==1)return;
+ const i=hit[0];choice[id]=i;voters.add(id);
+ add(i,1+(bonus[id]||0));delete bonus[id];
+ walk(name,i);banner(`${name} a voté ${C[i].n}`);
+ if(voters.size>=lastMile+25){lastMile+=25;say(`Incroyable, déjà ${lastMile} personnes ont voté !`,true)}
+}
+function gift(id,name,gname,coins,count){
+ const rose=/^rose$/i.test(gname);
+ const mult=coins>=100?1000:coins>=10?100:(rose||coins<2)?2:10;
+ const n=mult*count,i=choice[id];
+ if(i===undefined){bonus[id]=(bonus[id]||0)+n;banner(`${name} : ${gname} ! Écris ton candidat`,true);say(`Merci ${name} ! Écris ton candidat pour utiliser ton cadeau.`,true);return}
+ add(i,n);banner(`🎁 ${name} : +${n} pour ${C[i].n}`,true);
+ say(`Cadeau de ${name} ! ${n} votes pour ${C[i].n} !`,true);
+}
+
+function handle(m){
+ const d=m.data||{},u=d.user||{},id=u.uniqueId||u.displayId||u.userId||u.id,name=u.nickname||id||'Anonyme';
+ if(m.type==='WebcastChatMessage')comment(id,name,d.comment||d.content||'');
+ if(m.type==='WebcastGiftMessage'){
+  const g=d.giftDetails||d.gift||d.extendedGiftInfo||{};
+  if((g.giftType??g.type)===1&&!+d.repeatEnd)return;
+  gift(id,name,g.giftName||g.name||'Cadeau',g.diamondCount||1,d.repeatCount||1);
+ }
+ if(m.type==='WebcastLikeMessage')banner(`❤️ ${name} aime le live`);
+ if(m.type==='WebcastSocialMessage'&&/follow/i.test(JSON.stringify(d.common||d))){banner(`⭐ ${name} s’abonne`);say(`Bienvenue ${name} !`)}
+ if(/Subscri|SubNotify/.test(m.type)){banner(`💎 Nouvel abonné premium : ${name}`,true);say(`Merci pour l’abonnement ${name} !`,true)}
+}
+function connect(){
+ clearTimeout(retry);if(ws){ws.onclose=null;ws.close()}
+ const url=$('url').value.trim().replace(/\/$/,'').replace(/^http/,'ws');
+ if(!url.startsWith('wss://')){$('status').textContent='Colle l’adresse https:// du relais';return}
+ localStorage.setItem('relay',$('url').value.trim());localStorage.setItem('code',$('code').value);
+ want=true;$('status').textContent='Connexion…';
+ ws=new WebSocket(url,['vote',$('code').value.trim()]);
+ ws.onopen=()=>$('status').textContent='✅ Relais connecté';
+ ws.onmessage=e=>{try{const j=JSON.parse(e.data);(j.messages||[j]).forEach(handle)}catch(x){}};
+ ws.onclose=e=>{$('status').textContent=`Déconnecté (${e.code}). Vérifie que le live est lancé, nouvel essai…`;retry=setTimeout(connect,8000)};
+}
+$('connect').onclick=connect;
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(want&&ws.readyState>1)connect();lock()}});
+function lock(){navigator.wakeLock?.request('screen').catch(()=>{})}
+
+let fake=0;
+function test(t){
+ const id='test'+(++fake),name='Testeur'+fake,c=C[Math.random()*3|0].n;
+ if(t==='social'){handle({type:'WebcastLikeMessage',data:{user:{nickname:name}}});setTimeout(()=>handle({type:'WebcastSocialMessage',data:{action:'follow',user:{nickname:name}}}),1200);return}
+ comment(id,name,c);
+ if(t==='rose')gift(id,name,'Rose',1,1);
+ if(t==='gift')gift(id,name,'Lion',500,1);
+}
+document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{$('panel').style.display='none';voice||pick();test(b.dataset.t)});
+$('auto').onclick=()=>{if(auto){clearInterval(auto);auto=0}else auto=setInterval(()=>test(Math.random()<.1?'rose':'vote'),700)};
+function pick(){voice=window.speechSynthesis?.getVoices().find(v=>v.lang.startsWith('fr'))}
+window.speechSynthesis&&(speechSynthesis.onvoiceschanged=pick);
+$('go').onclick=()=>{pick();say('Écris ton commentaire pour voter !',true);lock();end=Date.now()+60000;reset();$('panel').style.display='none'};
+let taps=[];
+$('title').onclick=()=>{taps=[...taps.filter(x=>Date.now()-x<1200),Date.now()];if(taps.length>2)$('panel').style.display='block'};
+
+function reset(){C.forEach(c=>c.v=0);voters.clear();bonus={};lastMile=0;render()}
+setInterval(()=>{
+ let left=Math.ceil((end-Date.now())/1000);
+ if(left<=0){
+  const top=[...C].sort((a,b)=>b.v-a.v);
+  const r=!top[0].v?'Aucun vote':top[0].v===top[1].v?'Égalité':`${top[0].n} remporte le tour`;
+  banner(r,true);say(r+' ! Nouveau tour.',true);reset();end=Date.now()+60000;left=60;tick=0;
+ }
+ $('time').textContent=`⏱ ${left} s · vote autant que tu veux`;
+ if(++tick%3===0){const n=voters.size;say(`${n} ${n>1?'personnes ont':'personne a'} voté.`+(tick%6===0?' Écris ton commentaire pour voter !':''))}
+},1000);
+function fit(){const k=Math.min(innerWidth/1080,innerHeight/1920);S.style.transform=`translate(${(innerWidth-1080*k)/2}px,${(innerHeight-1920*k)/2}px) scale(${k})`}
+addEventListener('resize',fit);fit();render();
+$('url').value=localStorage.getItem('relay')||'';$('code').value=localStorage.getItem('code')||'';
+</script></body></html>
