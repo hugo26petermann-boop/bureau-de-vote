@@ -127,8 +127,10 @@ function connect(){
  if(!url.startsWith('wss://')){$('status').textContent='Colle l’adresse https:// du relais';return}
  localStorage.setItem('relay',$('url').value.trim());localStorage.setItem('code',$('code').value);
  want=true;$('status').textContent='Connexion…';
- ws=new WebSocket(url,['vote',$('code').value.trim()]);
- ws.onopen=()=>$('status').textContent='✅ Relais connecté';
+ try{ws=new WebSocket(url,['vote',$('code').value.trim()])}
+ catch(x){$('status').textContent='Code ou adresse invalide : lettres et chiffres seulement';return}
+ const w=ws,slow=setTimeout(()=>{if(w===ws&&w.readyState===0)$('status').textContent='Le relais ne répond pas (10 s)'},10000);
+ ws.onopen=()=>{clearTimeout(slow);$('status').textContent='✅ Relais connecté';if(hashCode)$('panel').style.display='none'};
  ws.onmessage=e=>{try{const j=JSON.parse(e.data);(j.messages||[j]).forEach(handle)}catch(x){}};
  ws.onclose=e=>{$('status').textContent=`Déconnecté (${e.code}). Vérifie que le live est lancé, nouvel essai…`;retry=setTimeout(connect,8000)};
 }
@@ -166,4 +168,10 @@ setInterval(()=>{
 function fit(){const k=Math.min(innerWidth/1080,innerHeight/1920);S.style.transform=`translate(${(innerWidth-1080*k)/2}px,${(innerHeight-1920*k)/2}px) scale(${k})`}
 addEventListener('resize',fit);fit();render();
 $('url').value=localStorage.getItem('relay')||'';$('code').value=localStorage.getItem('code')||'';
+// Connexion automatique : adresse du jeu suivie de #CODE
+const hashCode=location.hash.slice(1);
+if(hashCode){
+ $('url').value='https://vote-relay.hugo26-petermann.workers.dev';$('code').value=hashCode;connect();
+ document.addEventListener('click',()=>{pick();say('Écris ton commentaire pour voter !',true);lock()},{once:true});
+}
 </script></body></html>
