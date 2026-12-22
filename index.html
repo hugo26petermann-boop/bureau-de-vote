@@ -171,7 +171,7 @@ $('url').value=localStorage.getItem('relay')||'';$('code').value=localStorage.ge
 // Connexion automatique : adresse du jeu suivie de #CODE
 const hashCode=location.hash.slice(1);
 if(hashCode){
- $('url').value='https://vote-relay.hugo26-petermann.workers.dev';$('code').value=hashCode;connect();
+ $('url').value='https://vote-relay.hugo26-petermann.workers.dev';$('code').value=hashCode;$('panel').style.display='none';connect();
  document.addEventListener('click',()=>{pick();say('Écris ton commentaire pour voter !',true);lock()},{once:true});
 }
 </script></body></html>
