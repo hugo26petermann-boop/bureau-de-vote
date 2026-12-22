@@ -34,6 +34,7 @@ body{background:#131a3a;color:#fff;overflow:hidden;position:fixed;inset:0}
 #panel p{font-size:14px;line-height:1.4;margin:6px 0}
 </style></head><body>
 <div id="s">
+<div id="dot" style="top:100px;left:30px;font-size:34px">⚪</div>
 <div id="title">Écris le nom en<br>commentaire pour voter</div>
 <div id="time"></div>
 <div id="note">Jeu interactif, non représentatif : ce n’est pas un sondage<br>🌹 ×2 · 2+ pièces ×10 · 10+ ×100 · 100+ ×1000</div>
@@ -121,6 +122,9 @@ function handle(m){
  if(m.type==='WebcastSocialMessage'&&/follow/i.test(JSON.stringify(d.common||d))){banner(`⭐ ${name} s’abonne`);say(`Bienvenue ${name} !`)}
  if(/Subscri|SubNotify/.test(m.type)){banner(`💎 Nouvel abonné premium : ${name}`,true);say(`Merci pour l’abonnement ${name} !`,true)}
 }
+let got=0;
+function dot(){const t=$('status').textContent;$('dot').textContent=t.startsWith('✅')?'🟢 '+got:t.startsWith('Connexion')?'⏳':t.startsWith('Déconnecté')?'🔴 '+t.match(/\d+/):t.startsWith('Non')?'⚪':t.startsWith('Le relais')?'🔴 muet':'🔴 code'}
+new MutationObserver(dot).observe($('status'),{childList:true});
 function connect(){
  clearTimeout(retry);if(ws){ws.onclose=null;ws.close()}
  const url=$('url').value.trim().replace(/\/$/,'').replace(/^http/,'ws');
@@ -131,7 +135,7 @@ function connect(){
  catch(x){$('status').textContent='Code ou adresse invalide : lettres et chiffres seulement';return}
  const w=ws,slow=setTimeout(()=>{if(w===ws&&w.readyState===0)$('status').textContent='Le relais ne répond pas (10 s)'},10000);
  ws.onopen=()=>{clearTimeout(slow);$('status').textContent='✅ Relais connecté';if(hashCode)$('panel').style.display='none'};
- ws.onmessage=e=>{try{const j=JSON.parse(e.data);(j.messages||[j]).forEach(handle)}catch(x){}};
+ ws.onmessage=e=>{got++;dot();try{const j=JSON.parse(e.data);(j.messages||[j]).forEach(handle)}catch(x){}};
  ws.onclose=e=>{$('status').textContent=`Déconnecté (${e.code}). Vérifie que le live est lancé, nouvel essai…`;retry=setTimeout(connect,8000)};
 }
 $('connect').onclick=connect;
